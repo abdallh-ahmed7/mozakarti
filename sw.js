@@ -1,7 +1,7 @@
 /* مذاكرتي service worker: cache the app shell for offline use.
-   Bump CACHE when shipping a new index.html so phones pick it up. */
-var CACHE = 'mozakarti-v4.2';
-var SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+   Bump CACHE when shipping new app files so phones pick it up. */
+var CACHE = 'mozakarti-v4.3';
+var SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })
     .then(function () { return self.skipWaiting(); }));
