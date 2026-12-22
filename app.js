@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- Data layer (v1 by Groq; v2 search/stats/pomodoro/import by Groq, reviewed) ---------- */
+/* ---------- Data layer ---------- */
 function uid() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
   return 'xxxxxx-xxxx-4xxx-yxxx-xxxxxx'.replace(/[xy]/g, function (c) {
@@ -130,8 +130,27 @@ function mergeSeedItems(existingLectures, seedLectures) {
   });
   return merged;
 }
+var saveFailed = false;
 function saveState(state) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (saveFailed) {
+      saveFailed = false;
+      var okCard = document.getElementById('saveErrorCard');
+      if (okCard) { okCard.classList.add('hidden'); okCard.innerHTML = ''; }
+    }
+  } catch (e) {
+    /* Never swallow this: if saving fails (storage full, private mode),
+       progress would silently vanish on reload. Warn once, visibly. */
+    saveFailed = true;
+    var card = document.getElementById('saveErrorCard');
+    if (card && card.classList.contains('hidden')) {
+      card.innerHTML = '<div class="banner-title">تنبيه: الحفظ مش شغال</div>' +
+        '<div class="meta">المتصفح رفض يحفظ تقدمك، ممكن التخزين مليان أو أنت في وضع التصفح الخاص. ' +
+        'اللي هتعمله دلوقتي ممكن يضيع لما تقفل الصفحة، فصدّر نسخة احتياطية من «تصدير البيانات» وفضّي مساحة في المتصفح.</div>';
+      card.classList.remove('hidden');
+    }
+  }
 }
 function progressOf(subject) {
   var lectures = subject.lectures || [];
@@ -151,7 +170,7 @@ function nextLecture(subject) {
   }
   return null;
 }
-/* Grouping by category (Groq, percent rounded on review) */
+/* Grouping by category (percent rounded) */
 function groupByCategory(lectures) {
   lectures = lectures || [];
   var groups = [];
@@ -243,7 +262,7 @@ function lecturesDoneThisWeek(state, now) {
   });
   return count;
 }
-/* Date/streak/plan/reminder helpers (Groq, reviewed; local dates, not UTC) */
+/* Date/streak/plan/reminder helpers (local dates, not UTC) */
 function dateKey(date) {
   var d = date instanceof Date ? date : new Date(date);
   var m = d.getMonth() + 1, day = d.getDate();
@@ -363,7 +382,7 @@ function validateImport(data) {
   }
   return out;
 }
-/* Pomodoro: Groq's structure, deadline-based so background tabs stay accurate */
+/* Pomodoro: deadline-based so background tabs stay accurate */
 function createPomodoro(onTick, onPhaseEnd) {
   var FOCUS_SECONDS = 25 * 60;
   var BREAK_SECONDS = 5 * 60;
@@ -1178,7 +1197,7 @@ function fmtClock(seconds) {
   var s = seconds % 60;
   return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
 }
-/* Ring math + fullscreen controller: Groq's helpers, reviewed and adapted
+/* Ring math + fullscreen controller
    (native exit only when actually fullscreen; webkit prefix; sync throws swallowed) */
 function ringProgress(secondsLeft, totalSeconds, radius) {
   if (typeof secondsLeft !== 'number' || isNaN(secondsLeft)) secondsLeft = 0;
