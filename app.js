@@ -210,6 +210,8 @@ function categoryProgress(subject, category) {
 function sortedTasks(tasks) {
   return tasks.slice().sort(function (a, b) {
     if (a.done !== b.done) return a.done ? 1 : -1;
+    if (!a.dueDate && b.dueDate) return 1; /* undated tasks go last */
+    if (a.dueDate && !b.dueDate) return -1;
     if (a.dueDate < b.dueDate) return -1;
     if (a.dueDate > b.dueDate) return 1;
     return 0;
@@ -425,7 +427,7 @@ function createPomodoro(onTick, onPhaseEnd) {
       if (typeof onTick === 'function') onTick(secondsLeft, phase);
     },
     getState: function () {
-      return { phase: phase, secondsLeft: secondsLeft, running: running };
+      return { phase: phase, secondsLeft: secondsLeft, running: running, started: secondsLeft !== phaseLength() };
     }
   };
 }
@@ -930,9 +932,19 @@ document.addEventListener('click', function (e) {
     var s = subjectById(tl.getAttribute('data-subject-id') || currentSubjectId);
     if (s) s.lectures.forEach(function (l) {
       if (l.id === tl.getAttribute('data-toggle-lecture')) {
+        var wasDoneAt = l.doneAt;
         l.done = !l.done;
         l.doneAt = l.done ? new Date().toISOString() : null;
         if (l.done) recordActivity();
+        else if (wasDoneAt) {
+          var day = dateKey(new Date(wasDoneAt));
+          var stillActive = state.subjects.some(function (sj) {
+            return (sj.lectures || []).some(function (x) {
+              return x.done && x.doneAt && dateKey(new Date(x.doneAt)) === day;
+            });
+          });
+          if (!stillActive) state.activityDays = state.activityDays.filter(function (x) { return x !== day; });
+        }
       }
     });
     render(); return;
@@ -1224,10 +1236,19 @@ function createFullscreenView(element, onChange) {
   var watchdogId = null;
   var FAIL_KEY = 'mozakarti-fs-native-failed';
   function nativeFailedBefore() {
-    try { return localStorage.getItem(FAIL_KEY) === '1'; } catch (e) { return false; }
+    try {
+      var v = localStorage.getItem(FAIL_KEY);
+      if (!v) return false;
+      var at = Number(v);
+      if (!at || Date.now() - at > 30 * 86400000) { localStorage.removeItem(FAIL_KEY); return false; }
+      return true;
+    } catch (e) { return false; }
   }
   function rememberNativeFailure() {
-    try { localStorage.setItem(FAIL_KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(FAIL_KEY, String(Date.now())); } catch (e) {}
+  }
+  function forgetNativeFailure() {
+    try { localStorage.removeItem(FAIL_KEY); } catch (e) {}
   }
   function inAppWebview() {
     try {
@@ -1304,7 +1325,7 @@ function createFullscreenView(element, onChange) {
         p.then(function () {
           if (document.fullscreenElement === element ||
               document.webkitFullscreenElement === element) {
-            nativeConfirmed = true;
+            nativeConfirmed = true; forgetNativeFailure();
           }
         }).catch(function () {
           rememberNativeFailure(); /* overlay stays up regardless */
@@ -1339,7 +1360,7 @@ function createFullscreenView(element, onChange) {
   function onFsChange() {
     var stillFs = document.fullscreenElement === element ||
       document.webkitFullscreenElement === element;
-    if (stillFs) { nativeConfirmed = true; return; }
+    if (stillFs) { nativeConfirmed = true; forgetNativeFailure(); return; }
     /* Only a confirmed native session ending (ESC / browser UI) closes the
        overlay. Stray events in overlay-only mode are ignored. */
     if (!stillFs && active && nativeConfirmed) exit();
@@ -1360,7 +1381,7 @@ var pomoFsEl = document.getElementById('pomoFs');
 var pomoRing = document.getElementById('pomoRing');
 function syncPomoLabels() {
   var running = pomo.getState().running;
-  document.getElementById('pomoToggle').textContent = running ? 'إيقاف مؤقت' : 'استئناف';
+  document.getElementById('pomoToggle').textContent = running ? 'إيقاف مؤقت' : (pomo.getState().started ? 'استئناف' : 'بدء');
   pomoFsEl.classList.toggle('paused', !running);
   document.getElementById('pomoFsPaused').classList.toggle('hidden', running);
 }
@@ -1498,14 +1519,7 @@ function applyTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
   try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
 }
-(function initTheme() {
-  var saved = null;
-  try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
-  if (saved === 'dark') document.documentElement.classList.add('dark');
-  else if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    document.documentElement.classList.add('dark');
-  }
-})();
+/* Initial theme class is set pre-paint by the inline script in index.html (single source). */
 document.getElementById('themeToggle').addEventListener('click', function () {
   var root = document.documentElement;
   root.classList.add('theming');
