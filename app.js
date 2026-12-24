@@ -193,20 +193,6 @@ function groupByCategory(lectures) {
   }
   return groups;
 }
-function categoryProgress(subject, category) {
-  var lectures = (subject && subject.lectures) || [];
-  var cat = category || '';
-  var done = 0, total = 0;
-  for (var i = 0; i < lectures.length; i++) {
-    var lec = lectures[i];
-    var lecCat = lec && lec.category ? lec.category : '';
-    if (lecCat === cat) {
-      total++;
-      if (lec.done) done++;
-    }
-  }
-  return { done: done, total: total, percent: total ? Math.round(done / total * 100) : 0 };
-}
 function sortedTasks(tasks) {
   return tasks.slice().sort(function (a, b) {
     if (a.done !== b.done) return a.done ? 1 : -1;
